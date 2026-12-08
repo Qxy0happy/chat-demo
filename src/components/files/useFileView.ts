@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { getFileViewType, isImage } from '../../services/attachments.js'
+import { isDesktopShell, saveDownload } from '../../services/downloads.js'
 import { loadFile } from '../../services/chat/db.js'
+import { showToast } from '../base/toastState.js'
 
 const createViewUrl = (original: Blob, type: string) => {
   const blob = original.slice(0, original.size, type || 'application/octet-stream')
@@ -44,6 +46,24 @@ export const useFileView = (source: File | string, name: string) => {
   const url = state?.source === source && state.type === type ? state.url : undefined
   const image = isImage(type)
   const openInTab = type === 'application/pdf' || (image && type !== 'image/svg+xml')
-  const action = openInTab ? { target: '_blank', rel: 'noreferrer' } : { download: name }
+  // 桌面壳无法把 blob:/data: 交给 WebKitGTK 原生下载，改为调用保存命令。
+  const downloadInShell = !openInTab && isDesktopShell()
+  const onDownload = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault()
+    if (!url) {
+      return
+    }
+    void (async () => {
+      try {
+        const blob = await (await fetch(url)).blob()
+        await saveDownload(name, blob)
+      } catch {
+        showToast({ key: 'downloadFailed', type: 'error' })
+      }
+    })()
+  }
+  const action = openInTab
+    ? { target: '_blank', rel: 'noreferrer' }
+    : { download: name, ...(downloadInShell ? { onClick: onDownload } : {}) }
   return { url, image, link: url ? { href: url, ...action } : undefined }
 }
