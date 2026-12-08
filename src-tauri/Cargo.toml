@@ -1,0 +1,17 @@
+[package]
+name = "deepseek-chat-demo"
+version = "0.1.4"
+edition = "2021"
+description = "DeepSeek Chat Demo 桌面壳"
+license = "MIT"
+
+[features]
+# 让直接 `cargo build` 也加载内嵌的前端产物；`tauri dev` 会移除该特性以连接开发服务器
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+tauri = { version = "=2.13.0", features = [] }
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
