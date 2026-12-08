@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DeepSeek Chat Demo",
+  "mainBinaryName": "deepseek-chat-demo",
   "version": "0.1.4",
   "identifier": "com.deepseek.chatdemo",
   "build": {
@@ -16,6 +17,24 @@
     }
   },
   "bundle": {
-    "active": false
+    "active": true,
+    "targets": ["pacman"],
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "icon": [
+      "icons/512x512.png",
+      "icons/256x256.png",
+      "icons/128x128.png",
+      "icons/64x64.png",
+      "icons/32x32.png"
+    ],
+    "linux": {
+      "pacman": {
+        "pkgname": "deepseek-chat-demo",
+        "pkgrel": "1",
+        "depends": ["gtk3", "webkit2gtk-4.1", "librsvg", "xdg-utils"],
+        "desktopTemplate": "linux/deepseek-chat-demo.desktop"
+      }
+    }
   }
 }

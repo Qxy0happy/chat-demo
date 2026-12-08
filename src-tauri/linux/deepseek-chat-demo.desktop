@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment=Desktop chat client for the DeepSeek API
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=Network;Chat;
+StartupWMClass=deepseek-chat-demo
