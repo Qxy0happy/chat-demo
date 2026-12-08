@@ -17,7 +17,7 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:8090.
+Open <http://localhost:8090>.
 
 To build the static site:
 
@@ -26,6 +26,73 @@ pnpm build
 ```
 
 The output is written to `dist/`. Deploy it to a static web server or open `dist/index.html` directly. Opening the file directly requires browser support for storage on `file://` pages and an API service that permits their cross-origin requests.
+
+## Desktop app (Arch Linux)
+
+A Tauri 2 desktop build is available for Arch Linux. It renders the same UI in the system WebKitGTK webview, loads it from the fixed `tauri://localhost` origin, and keeps all local data in one dedicated directory.
+
+### Prerequisites
+
+- Node.js 22.12+ and pnpm.
+- A Rust toolchain (`rustup` or the `rust` package).
+- Arch packages `webkit2gtk-4.1`, `gtk3`, `librsvg`, and `xdg-utils`, plus `base-devel` for `makepkg` and `fakeroot`:
+
+  ```sh
+  sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1 librsvg xdg-utils
+  ```
+
+- `tauri-driver` and `webkit2gtk-driver` are only needed to run the desktop tests, not to build or use the app.
+
+### Build and package
+
+```sh
+pnpm install
+pnpm tauri build --bundles pacman
+
+mkdir -p /tmp/chat-demo-pkg
+cd src-tauri/target/release/bundle/pacman
+PKGDEST=/tmp/chat-demo-pkg makepkg -f
+```
+
+`pnpm tauri build` runs `pnpm build` first and then compiles the Rust binary. The first release build is slow; incremental builds are much faster. `makepkg` writes `deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst` to the explicit `PKGDEST`. Always set `PKGDEST` because a system `makepkg.conf` may redirect output elsewhere (`~/packages` on some setups).
+
+### Install and launch
+
+```sh
+sudo pacman -U deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst
+```
+
+Launch **DeepSeek Chat Demo** from the application menu. The package declares `gtk3`, `webkit2gtk-4.1`, `librsvg`, and `xdg-utils`; pacman refuses to install it when a runtime library is missing. The package is unsigned and built locally, so installation is a local `pacman -U`; it is not published to the AUR.
+
+### Data and backup
+
+Conversations and attachments are stored in IndexedDB and settings (including the API key) in localStorage under:
+
+```text
+~/.config/local.deepseek-chatdemo
+```
+
+When `XDG_CONFIG_HOME` is set, the directory is `$XDG_CONFIG_HOME/local.deepseek-chatdemo` instead. Both the origin and this directory are stable across upgrades.
+
+Back up with **Settings → Data → Export all chats** (ZIP) and restore with **Import chat history**. To remove local data manually after uninstalling, delete that directory.
+
+### Uninstall
+
+```sh
+sudo pacman -R deepseek-chat-demo
+```
+
+Uninstalling keeps the data directory so a reinstall can continue where you left off. Delete it manually if you want a clean start.
+
+### Known limitations
+
+- No tray icon, notifications, global shortcuts, or auto-update. The package is not signed, so it is intended for local personal use, not public distribution.
+- The API key is stored in plaintext in localStorage inside the data directory; no system keychain is used.
+- Voice input and read-aloud depend on the distribution's WebKitGTK build, audio devices, and (for read-aloud) an API key. When media capture or playback is unavailable, the app shows its existing error and keeps running. Automated tests only cover the permission path, not real audio.
+- WebKitGTK does not fire native download events for `blob:` URLs (measured on 2.54.4). The desktop shell therefore saves history exports and attachments through a Tauri-only `save_download` command into the system download directory (`XDG_DOWNLOAD_DIR`, falling back to `~/Downloads`). Browser builds keep the normal `<a download>` path.
+- HTTP/HTTPS links open in the default browser through `xdg-open`; other schemes are refused and no additional webview window is created.
+- Wayland and X11 are both supported. Taskbar/Alt-Tab grouping relies on `StartupWMClass=deepseek-chat-demo` in the desktop entry. On Xwayland with fractional scaling, native WebDriver clicks can be offset; the automated tests account for this.
+- The app must be built against the installed WebKitGTK; after a major WebKitGTK upgrade, re-run the desktop tests before relying on the build.
 
 ## Features
 

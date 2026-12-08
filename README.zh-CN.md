@@ -17,7 +17,7 @@ pnpm install
 pnpm dev
 ```
 
-打开 http://localhost:8090 。
+打开 <http://localhost:8090> 。
 
 生成静态产物：
 
@@ -26,6 +26,73 @@ pnpm build
 ```
 
 产物位于 `dist/`，可部署到静态服务器，也可直接打开 `dist/index.html`。直接打开时，浏览器和 API 服务需允许 `file://` 页面的存储与跨域请求。
+
+## 桌面版（Arch Linux）
+
+项目提供面向 Arch Linux 的 Tauri 2 桌面构建：界面由系统的 WebKitGTK WebView 渲染，从固定的 `tauri://localhost` 源加载，本地数据集中保存在独立目录中。
+
+### 构建前提
+
+- Node.js 22.12+ 与 pnpm。
+- Rust 工具链（`rustup` 或发行版的 `rust` 包）。
+- Arch 软件包 `webkit2gtk-4.1`、`gtk3`、`librsvg`、`xdg-utils`，以及提供 `makepkg` 与 `fakeroot` 的 `base-devel`：
+
+  ```sh
+  sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1 librsvg xdg-utils
+  ```
+
+- `tauri-driver` 与 `webkit2gtk-driver` 只用于运行桌面测试，构建和使用应用不需要它们。
+
+### 构建与打包
+
+```sh
+pnpm install
+pnpm tauri build --bundles pacman
+
+mkdir -p /tmp/chat-demo-pkg
+cd src-tauri/target/release/bundle/pacman
+PKGDEST=/tmp/chat-demo-pkg makepkg -f
+```
+
+`pnpm tauri build` 会先执行 `pnpm build`，再编译 Rust 二进制。首次 Release 编译较慢，增量构建明显更快。`makepkg` 会把 `deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst` 写入显式指定的 `PKGDEST`。请始终显式设置该变量，因为系统的 `makepkg.conf` 可能把产物重定向到其他位置（部分环境是 `~/packages`）。
+
+### 安装与启动
+
+```sh
+sudo pacman -U deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst
+```
+
+安装后从应用菜单启动 **DeepSeek Chat Demo**。包内声明了 `gtk3`、`webkit2gtk-4.1`、`librsvg` 与 `xdg-utils`，缺少运行库时 pacman 会拒绝安装。包未签名且为本地构建，因此使用本地 `pacman -U` 安装，不发布到 AUR。
+
+### 数据与备份
+
+会话与附件保存在 IndexedDB，设置（包括 API Key）保存在 localStorage，二者都位于：
+
+```text
+~/.config/local.deepseek-chatdemo
+```
+
+设置了 `XDG_CONFIG_HOME` 时，目录为 `$XDG_CONFIG_HOME/local.deepseek-chatdemo`。源与数据目录都跨升级保持不变。
+
+备份使用 **设置 → 数据 → 导出所有历史对话**（ZIP），恢复使用 **导入历史对话**。卸载后如需手动清理，删除上述目录。
+
+### 卸载
+
+```sh
+sudo pacman -R deepseek-chat-demo
+```
+
+卸载不会删除数据目录，重新安装后可以继续使用。如需全新状态，请手动删除该目录。
+
+### 已知限制
+
+- 没有托盘图标、系统通知、全局快捷键或自动更新。包未签名，仅适合本机自用，不适合公开分发。
+- API Key 以明文保存在数据目录的 localStorage 中，未接入系统钥匙串。
+- 语音输入与回复朗读取决于发行版 WebKitGTK 的构建、音频设备和 API Key（朗读）。媒体采集或播放不可用时，应用显示原有错误提示并继续运行；自动化测试只覆盖权限路径，不覆盖真实音频。
+- WebKitGTK 不会为 `blob:` URL 触发原生下载事件（在 2.54.4 上实测）。桌面壳因此通过仅在 Tauri 环境启用的 `save_download` 命令把历史导出与附件写入系统下载目录（`XDG_DOWNLOAD_DIR`，未配置时为 `~/Downloads`）。浏览器构建仍走普通的 `<a download>` 路径。
+- HTTP/HTTPS 外链通过 `xdg-open` 交给默认浏览器；其他协议一律拒绝，也不会创建新的 WebView 窗口。
+- Wayland 与 X11 均受支持；任务栏与 Alt-Tab 分组依赖桌面入口中的 `StartupWMClass=deepseek-chat-demo`。在带分数缩放的 Xwayland 下，原生 WebDriver 点击可能偏移，自动化测试已针对这一点处理。
+- 应用必须针对本机安装的 WebKitGTK 构建；WebKitGTK 大版本升级后，请先重跑桌面测试再依赖该构建。
 
 ## 功能
 

@@ -11,4 +11,4 @@
 
 后果：首次 Rust Release 编译通常需要 8–20 分钟，增量构建约 10–60 秒；WebKitGTK 的语音输入与 `blob:` 下载行为需要单独回归；系统 WebKitGTK 大版本升级后需要复测。包名为 `deepseek-chat-demo`，显示名为 `DeepSeek Chat Demo`，应用标识为 `com.deepseek.chatdemo`。
 
-该决策已接受，截至记录时尚未实施。
+该决策已接受并已实施：需求与验收标准见 `.scratch/linux-desktop-app/spec.md`，实现从 `0348921`（Tauri 桌面壳）到 `1c1b510`（下载、导出与导入）的提交链，对应书签 `spec/linux-desktop-app`；打包配置在 `src-tauri/tauri.conf.json`，桌面入口模板在 `src-tauri/linux/deepseek-chat-demo.desktop`，实测记录见 `docs/desktop/manual-acceptance.md`。
