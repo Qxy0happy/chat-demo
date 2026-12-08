@@ -87,11 +87,13 @@ export const openSettings = async (driver, { pointer = true } = {}) => {
  * 一次 GUI 测试的完整夹具：临时 XDG_CONFIG_HOME、tauri-driver、应用会话。
  * 成功时删除临时目录；失败时保留目录、截图与驱动日志并通过 t.diagnostic 输出路径。
  * `homeFallback` 模拟未设置 XDG_CONFIG_HOME：把 HOME 指向临时目录，验证 `~/.config` 回落。
+ * `path` 追加到应用进程的 `PATH` 前面（用于放置假的 `xdg-open` 等外部程序）；
+ * `env` 额外注入应用进程的环境变量。两者都会随驱动进程传给被测应用。
  */
 export const withApp = async (
   t,
   body,
-  { x11 = false, homeFallback = false, binary = binaryPath } = {}
+  { x11 = false, homeFallback = false, binary = binaryPath, path, env: extraEnv = {} } = {}
 ) => {
   const configHome = createTempConfigHome()
   const env = homeFallback
@@ -100,6 +102,10 @@ export const withApp = async (
   if (homeFallback) {
     delete env.XDG_CONFIG_HOME
   }
+  if (path) {
+    env.PATH = env.PATH ? `${path}:${env.PATH}` : path
+  }
+  Object.assign(env, extraEnv)
   const dataDir = homeFallback
     ? join(configHome, '.config', dataDirectoryName)
     : dataDirectory(configHome)
@@ -111,6 +117,8 @@ export const withApp = async (
     await body(driver, {
       configHome,
       dataDir,
+      env,
+      binaryPath,
       restart: async () => {
         await driver.deleteSession()
         await startSession(driver, { binary })

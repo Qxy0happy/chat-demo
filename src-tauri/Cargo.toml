@@ -12,6 +12,10 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
 tauri = { version = "=2.13.0", features = [] }
+tauri-plugin-single-instance = "2"
 
 [build-dependencies]
 tauri-build = { version = "=2.8.0", features = [] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"] }

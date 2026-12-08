@@ -160,6 +160,28 @@ export class WebDriver {
     return this.request('GET', `/session/${this.sessionId}/title`)
   }
 
+  async getCurrentUrl() {
+    return this.request('GET', `/session/${this.sessionId}/url`)
+  }
+
+  /** 当前会话的全部窗口句柄；顺序由驱动决定。 */
+  async getWindowHandles() {
+    return this.request('GET', `/session/${this.sessionId}/window/handles`)
+  }
+
+  async getWindowHandle() {
+    return this.request('GET', `/session/${this.sessionId}/window`)
+  }
+
+  async switchToWindow(handle) {
+    await this.request('POST', `/session/${this.sessionId}/window`, { handle })
+  }
+
+  /** 关闭当前窗口；当前句柄失效时由调用方切回原窗口。 */
+  async closeWindow() {
+    return this.request('DELETE', `/session/${this.sessionId}/window`)
+  }
+
   async setWindowRect(rect) {
     return this.request('POST', `/session/${this.sessionId}/window/rect`, rect)
   }

@@ -32,6 +32,7 @@ pnpm build:gui    # pnpm tauri build --debug --no-bundle（嵌入当前 dist 与
 | `lib/webdriver.mjs` | 启动/停止 `tauri-driver`、极简 W3C 客户端（会话、查找、点击、输入、脚本、截图、轮询） |
 | `lib/app.mjs`       | 应用夹具 `withApp`（临时 XDG + 会话 + 重启）、启动弹窗处理、双语选择器                |
 | `gui.test.mjs`      | 窗口标题、界面与设置弹窗、数据目录隔离与设置持久化、草稿重启恢复                      |
+| `links.gui.test.mjs` | 外链交系统浏览器、非 HTTP 协议拒绝、主窗口导航限制、单实例、麦克风与 Blob 预览降级     |
 
 ## 扩展约定
 
