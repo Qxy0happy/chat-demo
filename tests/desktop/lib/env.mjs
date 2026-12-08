@@ -1,0 +1,152 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, statSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+/** 仓库根目录；所有路径都从这里派生，命令可从任意 cwd 调用。 */
+export const repoRoot = join(import.meta.dirname, '..', '..', '..')
+export const binaryPath = join(repoRoot, 'src-tauri', 'target', 'debug', 'deepseek-chat-demo')
+
+/** 与 Rust 侧约定的数据目录名：$XDG_CONFIG_HOME/local.deepseek-chatdemo。 */
+export const dataDirectoryName = 'local.deepseek-chatdemo'
+
+const which = (name) => {
+  try {
+    return execFileSync('which', [name], { encoding: 'utf8' }).trim() || null
+  } catch {
+    return null
+  }
+}
+
+export const tauriDriverPath =
+  process.env.CHAT_DEMO_TAURI_DRIVER ??
+  which('tauri-driver') ??
+  join(homedir(), '.cargo', 'bin', 'tauri-driver')
+export const webkitDriverPath = process.env.CHAT_DEMO_WEBKIT_DRIVER ?? '/usr/bin/WebKitWebDriver'
+
+/** 返回 GUI 测试无法运行的原因；null 表示可以运行。 */
+export const guiSkipReason = () => {
+  if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+    return 'GUI tests need DISPLAY or WAYLAND_DISPLAY'
+  }
+  if (!existsSync(tauriDriverPath)) {
+    return `tauri-driver not found at ${tauriDriverPath}`
+  }
+  if (!existsSync(webkitDriverPath)) {
+    return `WebKitWebDriver not found at ${webkitDriverPath}`
+  }
+  return null
+}
+
+const canQueryX11 = (env) => {
+  try {
+    execFileSync('xprop', ['-root', '_NET_CLIENT_LIST'], {
+      env,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+let cachedX11Env
+/**
+ * 供 `xprop` 检查窗口标题的 X11 环境。优先使用现有 XAUTHORITY；
+ * Wayland 会话下的 Xwayland 常把 cookie 放在 XDG_RUNTIME_DIR/xauth_*。
+ * 无法访问 X11 时返回 null（Wayland 下仍可运行应用，只是无法用 xprop 验证标题）。
+ */
+export const x11Env = () => {
+  if (cachedX11Env !== undefined) {
+    return cachedX11Env
+  }
+  const base = { ...process.env, GDK_BACKEND: 'x11' }
+  if (canQueryX11(base)) {
+    cachedX11Env = base
+    return cachedX11Env
+  }
+  if (!process.env.DISPLAY) {
+    cachedX11Env = null
+    return cachedX11Env
+  }
+  const runtimeDir = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid()}`
+  const candidates = existsSync(runtimeDir)
+    ? readdirSync(runtimeDir)
+        .filter((name) => name.startsWith('xauth_'))
+        .map((name) => join(runtimeDir, name))
+    : []
+  for (const candidate of candidates) {
+    const env = { ...base, XAUTHORITY: candidate }
+    if (canQueryX11(env)) {
+      cachedX11Env = env
+      return cachedX11Env
+    }
+  }
+  cachedX11Env = null
+  return cachedX11Env
+}
+
+/**
+ * 应用窗口使用的环境。默认走当前 Wayland 会话：WebKitGTK 的 WebDriver 原生点击
+ * 在 Wayland 下坐标一致；Xwayland 分数缩放时点击坐标会错位，只在需要 xprop
+ * 读取窗口标题的用例里显式使用 X11，且这些用例用脚本点击。
+ */
+export const appEnv = (configHome, { x11 = false } = {}) => ({
+  ...(x11 ? (x11Env() ?? process.env) : process.env),
+  XDG_CONFIG_HOME: configHome,
+})
+
+export const createTempConfigHome = () => mkdtempSync(join(tmpdir(), 'chat-demo-gui-'))
+
+export const realConfigHome = join(homedir(), '.config', dataDirectoryName)
+
+/** 递归快照目录内容（相对路径 + 大小 + mtime）；用于断言真实配置目录未被改动。 */
+export const snapshotDirectory = (root) => {
+  const entries = []
+  const walk = (directory, prefix) => {
+    if (!existsSync(directory)) {
+      return
+    }
+    for (const name of readdirSync(directory).sort()) {
+      const full = join(directory, name)
+      const stats = statSync(full)
+      const relative = prefix ? `${prefix}/${name}` : name
+      if (stats.isDirectory()) {
+        entries.push(`${relative}/`)
+        walk(full, relative)
+      } else {
+        entries.push(`${relative}:${stats.size}:${stats.mtimeMs}`)
+      }
+    }
+  }
+  walk(root, '')
+  return entries
+}
+
+/** 在 X11 客户端列表中按 _NET_WM_NAME / WM_NAME 精确查找窗口，返回窗口 id 或 null。 */
+export const findX11WindowByTitle = (env, title) => {
+  try {
+    const list = execFileSync('xprop', ['-root', '_NET_CLIENT_LIST'], {
+      env,
+      encoding: 'utf8',
+    })
+    const ids = [...list.matchAll(/0x[0-9a-f]+/g)].map((match) => match[0])
+    for (const id of ids) {
+      try {
+        const props = execFileSync('xprop', ['-id', id, '_NET_WM_NAME', 'WM_NAME'], {
+          env,
+          encoding: 'utf8',
+        })
+        if (props.includes(`"${title}"`)) {
+          return id
+        }
+      } catch {
+        // 窗口可能在列举后关闭
+      }
+    }
+  } catch {
+    // 无法访问 X11
+  }
+  return null
+}

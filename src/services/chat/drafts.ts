@@ -20,11 +20,62 @@ export type DraftAttachment = {
 
 type Draft = { text: string; attachments: DraftAttachment[] }
 
+/** 只有文字会写入 localStorage；附件不可序列化，重启后只在内存中。 */
+type StoredDraft = { sessionId: string | null; text: string }
+
+const DRAFTS_KEY = 'chat-demo:drafts'
+
 export const EMPTY_DRAFT: Draft = { text: '', attachments: [] }
 
-/** 草稿只保存在本次页面的内存中，独立于会话详情缓存；null 是新对话的草稿。 */
+const isStoredDraft = (value: unknown): value is StoredDraft => {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const { sessionId, text } = value as Partial<StoredDraft>
+  return (typeof sessionId === 'string' || sessionId === null) && typeof text === 'string'
+}
+
+/** 启动时恢复文字草稿；损坏或不可用时从空草稿开始。 */
+const readStoredDrafts = (): Map<string | null, Draft> => {
+  const drafts = new Map<string | null, Draft>()
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) {
+      return drafts
+    }
+    for (const item of parsed) {
+      if (isStoredDraft(item) && item.text) {
+        drafts.set(item.sessionId, { text: item.text, attachments: [] })
+      }
+    }
+  } catch {
+    return drafts
+  }
+  return drafts
+}
+
+/** 把非空文字草稿整体写回 localStorage；存储不可用时只在内存中生效。 */
+const writeStoredDrafts = (drafts: Map<string | null, Draft>) => {
+  const stored: StoredDraft[] = []
+  for (const [sessionId, draft] of drafts) {
+    if (draft.text) {
+      stored.push({ sessionId, text: draft.text })
+    }
+  }
+  try {
+    if (stored.length > 0) {
+      localStorage.setItem(DRAFTS_KEY, JSON.stringify(stored))
+    } else {
+      localStorage.removeItem(DRAFTS_KEY)
+    }
+  } catch {
+    // 存储不可用时草稿只在内存中
+  }
+}
+
+/** 草稿按会话保存在内存中，文字版本持久化到 localStorage；null 是新对话的草稿。 */
 export const useDrafts = create<{ drafts: Map<string | null, Draft> }>(() => ({
-  drafts: new Map(),
+  drafts: readStoredDrafts(),
 }))
 
 export const getDraft = (sessionId: string | null): Draft =>
@@ -39,6 +90,7 @@ const updateDraft = (sessionId: string | null, update: (draft: Draft) => Draft) 
     } else {
       drafts.delete(sessionId)
     }
+    writeStoredDrafts(drafts)
     return { drafts }
   })
 
@@ -145,4 +197,5 @@ export const clearAllDrafts = () => {
     draft.attachments.forEach((attachment) => cancelUpload(attachment.id))
   }
   useDrafts.setState({ drafts: new Map() })
+  writeStoredDrafts(new Map())
 }

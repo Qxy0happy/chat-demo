@@ -8,9 +8,11 @@
   "scripts": {
     "dev": "rspack serve -c rspack.config.ts",
     "build": "rm -rf dist && NODE_ENV=production rspack build -c rspack.config.ts",
+    "build:gui": "tauri build --debug --no-bundle",
     "type": "tsc -p tsconfig.json",
     "lint": "oxlint src rspack.config.ts",
     "test:package": "node --test tests/desktop/package.test.mjs",
+    "test:gui": "node tests/desktop/run.mjs",
     "format": "oxfmt --write .",
     "tauri": "tauri"
   },
