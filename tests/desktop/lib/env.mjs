@@ -6,6 +6,15 @@ import { join } from 'node:path'
 /** 仓库根目录；所有路径都从这里派生，命令可从任意 cwd 调用。 */
 export const repoRoot = join(import.meta.dirname, '..', '..', '..')
 export const binaryPath = join(repoRoot, 'src-tauri', 'target', 'debug', 'deepseek-chat-demo')
+/** 聊天测试专用构建：指向 mock API 的前端，放在独立 CARGO_TARGET_DIR 避免覆盖生产调试二进制。 */
+export const mockBinaryPath = join(
+  repoRoot,
+  'src-tauri',
+  'target',
+  'mock',
+  'debug',
+  'deepseek-chat-demo'
+)
 
 /** 与 Rust 侧约定的数据目录名：$XDG_CONFIG_HOME/local.deepseek-chatdemo。 */
 export const dataDirectoryName = 'local.deepseek-chatdemo'

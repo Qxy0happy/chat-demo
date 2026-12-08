@@ -39,8 +39,8 @@ export const waitForApp = (driver) =>
  * 启动一个会话并把窗口调到桌面布局。WebKitWebDriver 下窗口尺寸按物理像素计算，
  * HiDPI 时 1200 物理像素会落进移动端断点（<768 CSS px），所以显式设置 CSS 尺寸。
  */
-const startSession = async (driver, { desktop = true } = {}) => {
-  await driver.createSession(binaryPath)
+const startSession = async (driver, { desktop = true, binary = binaryPath } = {}) => {
+  await driver.createSession(binary)
   if (desktop) {
     try {
       await driver.setWindowRect({ x: 0, y: 0, width: 1600, height: 1000 })
@@ -88,7 +88,11 @@ export const openSettings = async (driver, { pointer = true } = {}) => {
  * 成功时删除临时目录；失败时保留目录、截图与驱动日志并通过 t.diagnostic 输出路径。
  * `homeFallback` 模拟未设置 XDG_CONFIG_HOME：把 HOME 指向临时目录，验证 `~/.config` 回落。
  */
-export const withApp = async (t, body, { x11 = false, homeFallback = false } = {}) => {
+export const withApp = async (
+  t,
+  body,
+  { x11 = false, homeFallback = false, binary = binaryPath } = {}
+) => {
   const configHome = createTempConfigHome()
   const env = homeFallback
     ? { ...(x11 ? (x11Env() ?? process.env) : process.env), HOME: configHome }
@@ -103,13 +107,13 @@ export const withApp = async (t, body, { x11 = false, homeFallback = false } = {
   const driver = new WebDriver(driverProcess.port)
   let succeeded = false
   try {
-    await startSession(driver)
+    await startSession(driver, { binary })
     await body(driver, {
       configHome,
       dataDir,
       restart: async () => {
         await driver.deleteSession()
-        await startSession(driver)
+        await startSession(driver, { binary })
       },
     })
     succeeded = true
