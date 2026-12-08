@@ -1,6 +1,6 @@
 # 将 chat-demo 封装为 Arch Linux 桌面应用
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
@@ -187,3 +187,17 @@ Status: ready-for-agent
 - 数据目录名带点，是为了与包名解耦并避免显示名变化导致迁移；一旦用户开始使用，不应再改。
 - 应用不修改前端 CSP；WebKitGTK 的安全警告或限制是本次有意识的取舍，后续可单独加固。
 - 测试需要 `tauri-driver`、`webkit2gtk-driver` 与 WebDriver 客户端；当前机器尚未安装，首次运行测试前需要补齐。
+
+## Comments
+
+2026-12-08（父代理收尾）：
+
+- 全部 7 张票据已实现并合并到集成分支 `spec/linux-desktop-app`：`0348921a` → `1b964fad` →
+  `3c78da6d` → `dc7326eb` → `ac62a227` → `1c1b510a` → `ac8ffa0e` → `9dda2ffd`。
+- 双轴代码审查（Standards / Spec）发现的问题已在 `9dda2ffd` 修复：非 ASCII 附件名保存、
+  blob/麦克风断言过弱、`XDG_DOWNLOAD_DIR` 未覆盖、dev 导航、包内二进制启动测试、
+  过期二进制误绿、版本单一来源、ADR 与格式检查范围。
+- 未自动化项（需人工）：真实 `sudo pacman -U/-R`、应用菜单启动、真实 API Key 对话、
+  麦克风录音与朗读；见 `docs/desktop/manual-acceptance.md`。
+- 与 spec 的已知偏差（均为票面要求或父代理批准）：草稿文字持久化（票 03 要求）；
+  `blob:`/`data:` 新建窗口用于附件预览（外链策略的例外）。
