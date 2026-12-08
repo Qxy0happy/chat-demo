@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { dismissStartupDialog, selectors, waitForApp, withApp } from './lib/app.mjs'
-import { guiSkipReason, mockBinaryPath, repoRoot } from './lib/env.mjs'
+import { guiSkipReason, mockBinaryPath, needsRebuild, repoRoot } from './lib/env.mjs'
 import { MOCK_TITLE_PREFIX, mockReplyText, startMockApi } from './lib/mock-api.mjs'
 
 const skip = guiSkipReason()
@@ -62,11 +61,11 @@ before(() => {
   if (skip) {
     return
   }
-  if (existsSync(mockBinaryPath)) {
+  if (!needsRebuild(mockBinaryPath)) {
     return
   }
   process.stdout.write(
-    `[test:chat] ${mockBinaryPath} missing, building with pnpm build:gui:mock ...\n`
+    `[test:chat] ${mockBinaryPath} is missing or stale, building with pnpm build:gui:mock ...\n`
   )
   const build = spawnSync('pnpm', ['run', 'build:gui:mock'], {
     cwd: repoRoot,

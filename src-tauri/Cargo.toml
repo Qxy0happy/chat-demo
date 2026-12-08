@@ -11,6 +11,7 @@ default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
+percent-encoding = "2"
 tauri = { version = "=2.13.0", features = [] }
 tauri-plugin-single-instance = "2"
 

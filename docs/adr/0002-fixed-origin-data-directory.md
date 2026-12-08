@@ -10,4 +10,4 @@
 
 后果：固定源与数据目录一旦投入使用就不应更改；API Key 仍以明文保存在该目录的 localStorage 中，只适合本机自用。Tauri 的 WebView data directory 同时承载 WebKit 的缓存、Cookie 与 IndexedDB。
 
-该决策已接受，截至记录时尚未实施。
+该决策已接受并已实施：固定源由 `src-tauri/src/lib.rs` 中的 `is_app_url` 与 WebView 构建保证，数据目录由 `data_directory` 显式指定；GUI 测试在临时 `XDG_CONFIG_HOME` 下验证 localStorage 落在 `local.deepseek-chatdemo` 且真实用户目录未被改动（票据 03），实测记录见 `docs/desktop/manual-acceptance.md`。

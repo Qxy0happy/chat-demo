@@ -19,6 +19,43 @@ export const mockBinaryPath = join(
 /** 与 Rust 侧约定的数据目录名：$XDG_CONFIG_HOME/local.deepseek-chatdemo。 */
 export const dataDirectoryName = 'local.deepseek-chatdemo'
 
+/**
+ * 构建二进制的输入。任一文件比二进制新时说明产物过期，需要重新运行
+ * `build:gui` / `build:gui:mock`，否则测试可能拿着旧代码得到假绿。
+ */
+const buildInputs = [
+  join(repoRoot, 'src'),
+  join(repoRoot, 'rspack.config.ts'),
+  join(repoRoot, 'rspack.test.config.ts'),
+  join(repoRoot, 'src-tauri', 'src'),
+  join(repoRoot, 'src-tauri', 'Cargo.toml'),
+  join(repoRoot, 'src-tauri', 'tauri.conf.json'),
+]
+
+const newestMtime = (path) => {
+  if (!existsSync(path)) {
+    return 0
+  }
+  const stats = statSync(path)
+  if (!stats.isDirectory()) {
+    return stats.mtimeMs
+  }
+  let newest = 0
+  for (const name of readdirSync(path)) {
+    newest = Math.max(newest, newestMtime(join(path, name)))
+  }
+  return newest
+}
+
+/** 二进制缺失，或任一构建输入比它新时返回 true。 */
+export const needsRebuild = (binary) => {
+  if (!existsSync(binary)) {
+    return true
+  }
+  const builtAt = statSync(binary).mtimeMs
+  return buildInputs.some((path) => newestMtime(path) > builtAt)
+}
+
 const which = (name) => {
   try {
     return execFileSync('which', [name], { encoding: 'utf8' }).trim() || null
@@ -94,6 +131,25 @@ export const x11Env = () => {
   }
   cachedX11Env = null
   return cachedX11Env
+}
+
+/**
+ * X11 上是否有窗口管理器。headless Xwayland（如 gamescope headless）没有窗口管理器，
+ * `_NET_CLIENT_LIST` 不存在或为空，`xprop` 仍能访问 X11；此时窗口标题无法按客户端列表查找，
+ * 调用方应以明确的 skip 原因跳过，而不是让标题断言超时失败。
+ */
+export const hasWindowManager = (env) => {
+  try {
+    const list = execFileSync('xprop', ['-root', '_NET_CLIENT_LIST'], {
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    })
+    return /0x[0-9a-f]+/i.test(list)
+  } catch {
+    return false
+  }
 }
 
 /**

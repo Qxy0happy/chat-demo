@@ -34,8 +34,9 @@ export const saveDownload = async (name: string, blob: Blob): Promise<boolean> =
     return false
   }
   // 原始字节直接走 IPC；文件名放请求头，避免大文件再经 JSON 编码。
+  // 请求头的值只能是 ByteString，非 ASCII 文件名必须先做百分号编码。
   await invoke('save_download', new Uint8Array(await blob.arrayBuffer()), {
-    headers: { 'x-file-name': name },
+    headers: { 'x-file-name': encodeURIComponent(name) },
   })
   return true
 }

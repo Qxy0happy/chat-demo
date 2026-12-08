@@ -1,3 +1,4 @@
+use percent_encoding::percent_decode_str;
 use std::{
     collections::HashMap,
     env, fs, io,
@@ -121,6 +122,8 @@ fn is_safe_file_name(name: &str) -> bool {
 /// 页面触发的 blob: 下载在 WebKitGTK 上不会到达 `on_download`（已实测），
 /// 因此导出历史与附件下载在桌面壳里把字节交给这个唯一命令，由 Rust 写入系统下载目录。
 /// 正文是原始字节，文件名放在 `x-file-name` 请求头，避免大文件再经 JSON 编码。
+/// 请求头只能是 ByteString，中文等非 ASCII 文件名由页面先 `encodeURIComponent`，
+/// 这里解码后再做安全校验。
 #[tauri::command]
 fn save_download(request: tauri::ipc::Request<'_>) -> Result<String, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
@@ -130,11 +133,12 @@ fn save_download(request: tauri::ipc::Request<'_>) -> Result<String, String> {
         .headers()
         .get("x-file-name")
         .and_then(|value| value.to_str().ok())
+        .and_then(|value| percent_decode_str(value).decode_utf8().ok())
         .filter(|name| is_safe_file_name(name))
         .ok_or_else(|| "missing or invalid download file name".to_string())?;
     let directory = downloads_directory()
         .map_err(|error| format!("cannot prepare the download directory: {error}"))?;
-    let path = unique_download_path(&directory, std::ffi::OsStr::new(name));
+    let path = unique_download_path(&directory, std::ffi::OsStr::new(name.as_ref()));
     if let Err(error) = fs::write(&path, bytes) {
         // 写到一半失败时删除残留文件，不留下看似完整的空壳。
         let _ = fs::remove_file(&path);
@@ -194,9 +198,20 @@ fn handle_download(event: DownloadEvent<'_>, pending: &Mutex<HashMap<String, Pat
 }
 
 /// 页面是否仍在应用源内：只允许 `tauri://localhost`，刷新与页内相对链接都能通过。
+/// 开发模式下 `tauri dev` 的页面来自本地 dev server，允许它的两个回环地址；
+/// 发布构建仍只接受固定源，避免任意本地页面进入 WebView。
 /// `blob:` / `data:` 预览在 `on_new_window` 里单独放行，不经过这个判断。
 fn is_app_url(url: &Url) -> bool {
-    url.scheme() == APP_SCHEME && url.host_str() == Some(APP_HOST)
+    if url.scheme() == APP_SCHEME && url.host_str() == Some(APP_HOST) {
+        return true;
+    }
+    if cfg!(debug_assertions) {
+        return matches!(
+            (url.scheme(), url.host_str(), url.port()),
+            ("http", Some("localhost" | "127.0.0.1"), Some(8090))
+        );
+    }
+    false
 }
 
 /// 用系统默认浏览器打开 `http`/`https` 链接。

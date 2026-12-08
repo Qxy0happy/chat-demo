@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // GUI 测试入口：确保 debug 二进制存在，再从仓库根运行 node:test。
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { binaryPath, guiSkipReason, repoRoot } from './lib/env.mjs'
+import { binaryPath, guiSkipReason, needsRebuild, repoRoot } from './lib/env.mjs'
 
 const skipReason = guiSkipReason()
-if (!skipReason && !existsSync(binaryPath)) {
-  process.stdout.write(`[test:gui] ${binaryPath} missing, building with pnpm build:gui ...\n`)
+if (!skipReason && needsRebuild(binaryPath)) {
+  process.stdout.write(
+    `[test:gui] ${binaryPath} is missing or stale, building with pnpm build:gui ...\n`
+  )
   const build = spawnSync('pnpm', ['run', 'build:gui'], {
     cwd: repoRoot,
     stdio: 'inherit',

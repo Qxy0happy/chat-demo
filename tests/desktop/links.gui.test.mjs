@@ -206,11 +206,16 @@ test(
     await withApp(t, async (driver) => {
       await dismissStartupDialog(driver, { pointer: false })
 
+      const available = await driver.executeScript(
+        `return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)`
+      )
+      if (!available) {
+        t.skip('media devices unavailable')
+        return
+      }
+
       const result = await driver.executeScript(`
         try {
-          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            return { ok: false, error: 'mediaDevices.getUserMedia unavailable' }
-          }
           return Promise.race([
             navigator.mediaDevices.getUserMedia({ audio: true }).then(
               (stream) => {
@@ -229,7 +234,11 @@ test(
       `)
       t.diagnostic(`getUserMedia result: ${JSON.stringify(result)}`)
 
-      assert.equal(typeof result?.ok, 'boolean', 'getUserMedia must resolve or reject catchably')
+      assert.equal(
+        result?.ok,
+        true,
+        `getUserMedia must grant a microphone stream: ${result?.error}`
+      )
       assert.equal(await appOrigin(driver), 'tauri://localhost')
       assert.ok(await isAppResponsive(driver), 'app must not crash or show a blank window')
     })
@@ -262,23 +271,20 @@ test(
         [blobUrl]
       )
       await driver.click(await driver.findCss('#blob-preview-probe'))
-      await sleep(1500)
-
-      const handles = await driver.getWindowHandles()
-      if (handles.length > 1) {
-        const preview = handles.find((handle) => handle !== mainHandle)
-        await driver.switchToWindow(preview)
-        const text = await driver.executeScript(
-          'return document.body ? document.body.textContent : ""'
-        )
-        t.diagnostic(`blob preview window handle opened; body text: ${JSON.stringify(text)}`)
-        await driver.closeWindow()
-      } else {
-        t.diagnostic(
-          'blob preview did not create an additional WebDriver window handle; ' +
-            'recording it as a documented limitation'
-        )
-      }
+      const handles = await driver.waitUntil(
+        async () => {
+          const current = await driver.getWindowHandles()
+          return current.length > 1 ? current : null
+        },
+        { timeout: 10_000, description: 'blob preview window handle' }
+      )
+      const preview = handles.find((handle) => handle !== mainHandle)
+      await driver.switchToWindow(preview)
+      const text = await driver.executeScript(
+        'return document.body ? document.body.textContent : ""'
+      )
+      assert.equal(text.trim(), 'blob preview', 'preview window should render the blob HTML')
+      await driver.closeWindow()
 
       await driver.switchToWindow(mainHandle)
       assert.equal(await appOrigin(driver), 'tauri://localhost')

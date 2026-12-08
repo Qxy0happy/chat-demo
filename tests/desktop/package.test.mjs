@@ -1,7 +1,7 @@
 import { before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url'
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const tauriDir = join(repoRoot, 'src-tauri')
 const bundleDir = join(tauriDir, 'target/release/bundle/pacman')
-const artifactName = 'deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst'
+const packageVersion = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).version
+const artifactName = `deepseek-chat-demo-${packageVersion}-1-x86_64.pkg.tar.zst`
 const expectedDepends = ['gtk3', 'webkit2gtk-4.1', 'librsvg', 'xdg-utils']
 
 const tempDirs = []
@@ -104,7 +105,7 @@ test('.PKGINFO declares package metadata and runtime dependencies', () => {
   const first = (key) => fields.get(key)?.[0]
 
   assert.equal(first('pkgname'), 'deepseek-chat-demo')
-  assert.equal(first('pkgver'), '0.1.4-1')
+  assert.equal(first('pkgver'), `${packageVersion}-1`)
   assert.equal(first('pkgver')?.split('-').at(-1), '1')
   assert.equal(first('arch'), 'x86_64')
 

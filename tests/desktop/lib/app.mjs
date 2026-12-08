@@ -89,11 +89,12 @@ export const openSettings = async (driver, { pointer = true } = {}) => {
  * `homeFallback` 模拟未设置 XDG_CONFIG_HOME：把 HOME 指向临时目录，验证 `~/.config` 回落。
  * `path` 追加到应用进程的 `PATH` 前面（用于放置假的 `xdg-open` 等外部程序）；
  * `env` 额外注入应用进程的环境变量。两者都会随驱动进程传给被测应用。
+ * `prepare` 在驱动启动前收到临时 XDG_CONFIG_HOME，用于预置 `user-dirs.dirs` 等文件。
  */
 export const withApp = async (
   t,
   body,
-  { x11 = false, homeFallback = false, binary = binaryPath, path, env: extraEnv = {} } = {}
+  { x11 = false, homeFallback = false, binary = binaryPath, path, env: extraEnv = {}, prepare } = {}
 ) => {
   const configHome = createTempConfigHome()
   const env = homeFallback
@@ -109,6 +110,9 @@ export const withApp = async (
   const dataDir = homeFallback
     ? join(configHome, '.config', dataDirectoryName)
     : dataDirectory(configHome)
+  if (prepare) {
+    await prepare(configHome)
+  }
   const driverProcess = await startTauriDriver({ env })
   const driver = new WebDriver(driverProcess.port)
   let succeeded = false

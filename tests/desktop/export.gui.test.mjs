@@ -12,7 +12,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { strToU8, zipSync } from 'fflate'
 import { dismissStartupDialog, openSettings, selectors, withApp } from './lib/app.mjs'
 import { guiSkipReason } from './lib/env.mjs'
@@ -30,6 +29,11 @@ const NOTE_ID = 'fixture-note'
 const NOTE_NAME = 'note.txt'
 const NOTE_BODY = 'attachment body for the desktop shell\n'
 const NOTE_PATH = `chat_sessions/${SESSION_ID}_files/${NOTE_ID}_${NOTE_NAME}`
+const REPORT_ID = 'fixture-report'
+// 非 ASCII 文件名走 `x-file-name` 请求头，必须经百分号编码后再解码。
+const REPORT_NAME = '报告 note.txt'
+const REPORT_BODY = 'non-ascii attachment body\n'
+const REPORT_PATH = `chat_sessions/${SESSION_ID}_files/${REPORT_ID}_${REPORT_NAME}`
 const SESSION_PATH = `chat_sessions/${SESSION_ID}.json`
 const STAMP = '2026-12-01T10:00:00.000Z'
 
@@ -83,6 +87,18 @@ const sessionFile = {
               width: null,
               height: null,
             },
+            {
+              // 非 ASCII 文件名，覆盖请求头编码与 Rust 侧解码。
+              id: REPORT_ID,
+              file_name: REPORT_NAME,
+              file_size: Buffer.byteLength(REPORT_BODY),
+              token_usage: null,
+              inserted_at: STAMP,
+              export_path: REPORT_PATH,
+              is_image: true,
+              width: null,
+              height: null,
+            },
           ],
         },
         { type: 'REQUEST', content: 'Fixture question with an image attachment' },
@@ -124,6 +140,7 @@ const writeFixtureZip = (root) => {
     'chat_session_index.json': json(sessionIndex),
     [IMAGE_PATH]: new Uint8Array(PNG),
     [NOTE_PATH]: new Uint8Array(Buffer.from(NOTE_BODY)),
+    [REPORT_PATH]: new Uint8Array(Buffer.from(REPORT_BODY)),
   })
   writeFileSync(path, archive)
   return path
@@ -220,23 +237,22 @@ test(
           )
           const mainHandle = await driver.getWindowHandle()
           await driver.click(await driver.findCss('a[title="pixel.png"]'))
-          await sleep(1500)
-          const handles = await driver.getWindowHandles()
-          if (handles.length > 1) {
-            await driver.switchToWindow(handles.find((handle) => handle !== mainHandle))
-            const previewUrl = await driver.getCurrentUrl()
-            assert.ok(previewUrl.startsWith('blob:'), `preview URL should be a blob: ${previewUrl}`)
-            assert.ok(
-              await driver.executeScript('return !!document.querySelector("img")'),
-              'preview window should render the image'
-            )
-            await driver.closeWindow()
-          } else {
-            t.diagnostic(
-              'imported image preview did not expose an additional WebDriver window; ' +
-                'recorded as a manual check (ticket 05 covers the generic blob preview path)'
-            )
-          }
+          const handles = await driver.waitUntil(
+            async () => {
+              const current = await driver.getWindowHandles()
+              return current.length > 1 ? current : null
+            },
+            { timeout: 10_000, description: 'imported image preview window' }
+          )
+          const previewHandle = handles.find((handle) => handle !== mainHandle)
+          await driver.switchToWindow(previewHandle)
+          const previewUrl = await driver.getCurrentUrl()
+          assert.ok(previewUrl.startsWith('blob:'), `preview URL should be a blob: ${previewUrl}`)
+          assert.ok(
+            await driver.executeScript('return !!document.querySelector("img")'),
+            'preview window should render the image'
+          )
+          await driver.closeWindow()
           await driver.switchToWindow(mainHandle)
           assert.ok(
             await driver.executeScript('return !!document.querySelector("textarea")'),
@@ -244,22 +260,36 @@ test(
           )
 
           // 非图片附件走 `<a download>`；桌面壳同样交给保存命令，写入系统下载目录。
-          const attachmentLink = `a[download="${NOTE_NAME}"]`
-          await driver.waitUntil(
-            async () => (await driver.findElementsCss(attachmentLink)).length > 0,
-            { description: 'imported attachment download link' }
+          // 第二个附件使用非 ASCII 文件名，验证请求头百分号编码。
+          for (const [name, body] of [
+            [NOTE_NAME, NOTE_BODY],
+            [REPORT_NAME, REPORT_BODY],
+          ]) {
+            const attachmentLink = `a[download="${name}"]`
+            await driver.waitUntil(
+              async () => (await driver.findElementsCss(attachmentLink)).length > 0,
+              { description: `imported attachment download link for ${name}` }
+            )
+            await driver.executeScript(
+              `document.querySelector(${JSON.stringify(attachmentLink)}).click()`
+            )
+            const savedAttachment = await driver.waitUntil(
+              () => {
+                const path = join(downloads, name)
+                return existsSync(path) ? path : null
+              },
+              {
+                timeout: 15_000,
+                description: `attachment ${name} saved to the downloads directory`,
+              }
+            )
+            assert.equal(readFileSync(savedAttachment, 'utf8'), body)
+          }
+          const afterDownloads = await bodyText(driver)
+          assert.ok(
+            !/Failed to save the file|保存文件失败/.test(afterDownloads),
+            'saving attachments must not show the download failure toast'
           )
-          await driver.executeScript(
-            `document.querySelector(${JSON.stringify(attachmentLink)}).click()`
-          )
-          const savedAttachment = await driver.waitUntil(
-            () => {
-              const path = join(downloads, NOTE_NAME)
-              return existsSync(path) ? path : null
-            },
-            { timeout: 15_000, description: 'attachment saved to the downloads directory' }
-          )
-          assert.equal(readFileSync(savedAttachment, 'utf8'), NOTE_BODY)
 
           await openDataSection(driver)
           await driver.clickXpath(exportButton)
@@ -307,6 +337,60 @@ test(
           })
         },
         { env: { HOME: freshHome } }
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
+test(
+  'GUI: export honors XDG_DOWNLOAD_DIR from user-dirs.dirs',
+  { skip: skip ?? false },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'chat-demo-export-xdg-'))
+    const home = join(root, 'home')
+    mkdirSync(home)
+    const fixture = writeFixtureZip(root)
+    const configuredDownloads = join(home, 'dl')
+    try {
+      await withApp(
+        t,
+        async (driver) => {
+          await dismissStartupDialog(driver, { pointer: false })
+          await openDataSection(driver)
+          await importZip(driver, fixture)
+          await driver.click(await driver.findCss(selectors.dialogClose))
+
+          await openDataSection(driver)
+          await driver.clickXpath(exportButton)
+          const name = exportName()
+          const path = await driver.waitUntil(
+            () => {
+              const found = downloadEntries(configuredDownloads).find((entry) => entry === name)
+              return found ? join(configuredDownloads, found) : null
+            },
+            {
+              timeout: 20_000,
+              description: `exported archive ${name} in XDG_DOWNLOAD_DIR ${configuredDownloads}`,
+            }
+          )
+          assert.ok(existsSync(path))
+          assert.equal(
+            existsSync(join(home, 'Downloads')),
+            false,
+            'the ~/Downloads fallback must not be used when XDG_DOWNLOAD_DIR is set'
+          )
+        },
+        {
+          env: { HOME: home },
+          prepare: (configHome) =>
+            writeFileSync(
+              join(configHome, 'user-dirs.dirs'),
+              'XDG_DOWNLOAD_DIR="$HOME/dl"\n',
+              'utf8'
+            ),
+        }
       )
     } finally {
       rmSync(root, { recursive: true, force: true })

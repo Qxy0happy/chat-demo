@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   findX11WindowByTitle,
   guiSkipReason,
+  hasWindowManager,
   realConfigHome,
   snapshotDirectory,
   x11Env,
@@ -11,56 +12,61 @@ import { dismissStartupDialog, openSettings, selectors, withApp } from './lib/ap
 
 const skip = guiSkipReason()
 
-test('GUI: window title, chat UI and settings dialog', { skip: skip ?? false }, async (t) => {
+test('GUI: window title', { skip: skip ?? false }, async (t) => {
   const x11 = x11Env()
+  if (!x11) {
+    t.skip('window title needs X11/xprop')
+    return
+  }
+  if (!hasWindowManager(x11)) {
+    t.skip('window title needs a window manager (X11 _NET_CLIENT_LIST)')
+    return
+  }
   // Xwayland 分数缩放下 WebDriver 原生点击坐标错位，标题用例改用脚本点击。
   await withApp(
     t,
     async (driver) => {
-      await dismissStartupDialog(driver, { pointer: !x11 })
-
-      if (x11) {
-        const windowId = await driver.waitUntil(
-          () => findX11WindowByTitle(x11, 'DeepSeek Chat Demo'),
-          { timeout: 5000, description: 'X11 window titled DeepSeek Chat Demo' }
-        )
-        t.diagnostic(`window title verified via xprop for ${windowId}`)
-      } else {
-        t.diagnostic('X11 unavailable: window title could not be verified via xprop')
-      }
-
-      assert.equal(
-        await driver.executeScript(`return !!document.querySelector('textarea')`),
-        true,
-        'chat input should be rendered'
+      await dismissStartupDialog(driver, { pointer: false })
+      const windowId = await driver.waitUntil(
+        () => findX11WindowByTitle(x11, 'DeepSeek Chat Demo'),
+        { timeout: 5000, description: 'X11 window titled DeepSeek Chat Demo' }
       )
-      const sendLabel = await driver.executeScript(
-        `return document.querySelector('button[aria-label="Send"], button[aria-label="发送"]')?.getAttribute('aria-label')`
-      )
-      assert.ok(sendLabel === 'Send' || sendLabel === '发送', `send button missing: ${sendLabel}`)
-
-      await openSettings(driver, { pointer: !x11 })
-      assert.equal(
-        (await driver.findElementsCss(selectors.dialog)).length,
-        1,
-        'settings dialog should open'
-      )
-      assert.ok(
-        await driver.findCss(`${selectors.dialog} [role="radiogroup"]`),
-        'settings dialog should show the general section'
-      )
-      if (x11) {
-        await driver.clickScript('css selector', selectors.dialogClose)
-      } else {
-        await driver.click(await driver.findCss(selectors.dialogClose))
-      }
-      await driver.waitUntil(
-        async () => (await driver.findElementsCss(selectors.dialog)).length === 0,
-        { description: 'settings dialog closed' }
-      )
+      t.diagnostic(`window title verified via xprop for ${windowId}`)
     },
-    { x11: Boolean(x11) }
+    { x11: true }
   )
+})
+
+test('GUI: chat UI and settings dialog', { skip: skip ?? false }, async (t) => {
+  await withApp(t, async (driver) => {
+    await dismissStartupDialog(driver)
+
+    assert.equal(
+      await driver.executeScript(`return !!document.querySelector('textarea')`),
+      true,
+      'chat input should be rendered'
+    )
+    const sendLabel = await driver.executeScript(
+      `return document.querySelector('button[aria-label="Send"], button[aria-label="发送"]')?.getAttribute('aria-label')`
+    )
+    assert.ok(sendLabel === 'Send' || sendLabel === '发送', `send button missing: ${sendLabel}`)
+
+    await openSettings(driver)
+    assert.equal(
+      (await driver.findElementsCss(selectors.dialog)).length,
+      1,
+      'settings dialog should open'
+    )
+    assert.ok(
+      await driver.findCss(`${selectors.dialog} [role="radiogroup"]`),
+      'settings dialog should show the general section'
+    )
+    await driver.click(await driver.findCss(selectors.dialogClose))
+    await driver.waitUntil(
+      async () => (await driver.findElementsCss(selectors.dialog)).length === 0,
+      { description: 'settings dialog closed' }
+    )
+  })
 })
 
 test(
