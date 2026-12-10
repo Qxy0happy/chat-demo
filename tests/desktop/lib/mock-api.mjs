@@ -142,7 +142,8 @@ export const startMockApi = async ({ port = MOCK_PORT, chunkDelayMs = 250 } = {}
     response.setHeader('vary', 'Origin')
     response.setHeader('access-control-allow-methods', ALLOWED_METHODS)
     response.setHeader('access-control-allow-headers', CORS_ALLOW_HEADERS)
-    requests.push({ method: request.method, path: url.pathname, origin: origin ?? null })
+    const entry = { method: request.method, path: url.pathname, origin: origin ?? null }
+    requests.push(entry)
 
     if (request.method === 'OPTIONS') {
       response.writeHead(204)
@@ -161,6 +162,7 @@ export const startMockApi = async ({ port = MOCK_PORT, chunkDelayMs = 250 } = {}
         sendJson(response, 400, { error: { message: 'invalid JSON body' } })
         return
       }
+      entry.body = body
       const lastUserMessage = [...(body.messages ?? [])]
         .reverse()
         .find((message) => message.role === 'user')
