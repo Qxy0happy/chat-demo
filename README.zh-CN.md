@@ -29,32 +29,42 @@ pnpm build
 
 ## 桌面版（Arch Linux）
 
-项目提供面向 Arch Linux 的 Tauri 2 桌面构建：界面由系统的 WebKitGTK WebView 渲染，从固定的 `tauri://localhost` 源加载，本地数据集中保存在独立目录中。
+项目提供面向 Arch Linux 的 Wails v3 桌面构建：界面由系统的 WebKitGTK WebView（GTK4/WebKitGTK 6.0）渲染，从固定的 `wails://localhost` 源加载，本地数据集中保存在独立目录中。
 
 ### 构建前提
 
 - Node.js 22.12+ 与 pnpm。
-- Rust 工具链（`rustup` 或发行版的 `rust` 包）。
-- Arch 软件包 `webkit2gtk-4.1`、`gtk3`、`librsvg`、`xdg-utils`，以及提供 `makepkg` 与 `fakeroot` 的 `base-devel`：
+- Go 1.26+；Wails v3 依赖由 `go build` 拉取，不需要安装 `wails3` CLI。
+- 可选：用于 `wails3 task`/`wails3 build` 的 `wails3` CLI；pnpm 脚本不依赖它。
+- Arch 软件包 `gtk4`、`webkitgtk-6.0`、`librsvg`、`xdg-utils`，以及提供 `makepkg` 与 `fakeroot` 的 `base-devel`：
 
   ```sh
-  sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1 librsvg xdg-utils
+  sudo pacman -S --needed base-devel gtk4 webkitgtk-6.0 librsvg xdg-utils
   ```
 
-- `tauri-driver` 与 `webkit2gtk-driver` 只用于运行桌面测试，构建和使用应用不需要它们。
+- `gamescope`、`bsdtar`、`desktop-file-validate` 与 Playwright 的 Chromium 只用于无头桌面测试。
 
 ### 构建与打包
 
 ```sh
 pnpm install
-pnpm tauri build --bundles pacman
+pnpm build:gui
 
 mkdir -p /tmp/chat-demo-pkg
-cd src-tauri/target/release/bundle/pacman
+cd packaging
 PKGDEST=/tmp/chat-demo-pkg makepkg -f
 ```
 
-`pnpm tauri build` 会先执行 `pnpm build`，再编译 Rust 二进制。首次 Release 编译较慢，增量构建明显更快。`makepkg` 会把 `deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst` 写入显式指定的 `PKGDEST`。请始终显式设置该变量，因为系统的 `makepkg.conf` 可能把产物重定向到其他位置（部分环境是 `~/packages`）。
+`pnpm build:gui` 会执行 `pnpm build`，把 rspack 产物复制到 `desktop/web`，再编译 Go 二进制；增量构建只需数秒。`makepkg` 会把 `deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst` 写入显式指定的 `PKGDEST`。请始终显式设置该变量，因为系统的 `makepkg.conf` 可能把产物重定向到其他位置。
+
+仓库还提供一个薄的 `Taskfile.yml`，供 Wails CLI 用户使用：
+
+```sh
+wails3 task build
+wails3 task package   # 产物写入 bin/deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst
+```
+
+这些任务委托给 pnpm 脚本与 `packaging/PKGBUILD`；`wails3` 不是必需项。
 
 ### 安装与启动
 
@@ -62,17 +72,19 @@ PKGDEST=/tmp/chat-demo-pkg makepkg -f
 sudo pacman -U deepseek-chat-demo-0.1.4-1-x86_64.pkg.tar.zst
 ```
 
-安装后从应用菜单启动 **DeepSeek Chat Demo**。包内声明了 `gtk3`、`webkit2gtk-4.1`、`librsvg` 与 `xdg-utils`，缺少运行库时 pacman 会拒绝安装。包未签名且为本地构建，因此使用本地 `pacman -U` 安装，不发布到 AUR。
+安装后从应用菜单启动 **DeepSeek Chat Demo**。包内声明了 `gtk4`、`webkitgtk-6.0`、`librsvg` 与 `xdg-utils`，缺少运行库时 pacman 会拒绝安装。包未签名且为本地构建，因此使用本地 `pacman -U` 安装，不发布到 AUR。
 
 ### 数据与备份
 
 会话与附件保存在 IndexedDB，设置（包括 API Key）保存在 localStorage，二者都位于：
 
 ```text
-~/.config/local.deepseek-chatdemo
+~/.local/share/deepseek-chat-demo
 ```
 
-设置了 `XDG_CONFIG_HOME` 时，目录为 `$XDG_CONFIG_HOME/local.deepseek-chatdemo`。源与数据目录都跨升级保持不变。
+设置了 `XDG_DATA_HOME` 时，目录为 `$XDG_DATA_HOME/deepseek-chat-demo`；缓存位于 `~/.cache/deepseek-chat-demo`。源与数据目录都跨升级保持不变。
+
+旧 Tauri 构建使用 `~/.config/local.deepseek-chatdemo`，Wails 构建不会读取它。若旧应用仍已安装且需要其中的会话，请先导出历史，再清理该目录。
 
 备份使用 **设置 → 数据 → 导出所有历史对话**（ZIP），恢复使用 **导入历史对话**。卸载后如需手动清理，删除上述目录。
 
@@ -89,9 +101,9 @@ sudo pacman -R deepseek-chat-demo
 - 没有托盘图标、系统通知、全局快捷键或自动更新。包未签名，仅适合本机自用，不适合公开分发。
 - API Key 以明文保存在数据目录的 localStorage 中，未接入系统钥匙串。
 - 语音输入与回复朗读取决于发行版 WebKitGTK 的构建、音频设备和 API Key（朗读）。媒体采集或播放不可用时，应用显示原有错误提示并继续运行；自动化测试只覆盖权限路径，不覆盖真实音频。
-- WebKitGTK 不会为 `blob:` URL 触发原生下载事件（在 2.54.4 上实测）。桌面壳因此通过仅在 Tauri 环境启用的 `save_download` 命令把历史导出与附件写入系统下载目录（`XDG_DOWNLOAD_DIR`，未配置时为 `~/Downloads`）。浏览器构建仍走普通的 `<a download>` 路径。
-- HTTP/HTTPS 外链通过 `xdg-open` 交给默认浏览器；其他协议一律拒绝，也不会创建新的 WebView 窗口。
-- Wayland 与 X11 均受支持；任务栏与 Alt-Tab 分组依赖桌面入口中的 `StartupWMClass=deepseek-chat-demo`。在带分数缩放的 Xwayland 下，原生 WebDriver 点击可能偏移，自动化测试已针对这一点处理。
+- WebKitGTK 不会为 `blob:` URL 触发原生下载事件（在 2.54.4 上实测）。桌面壳提供三个同源窄端点：`/api/external`、`/api/download` 与 `/api/preview`。历史导出与附件写入系统下载目录（`XDG_DOWNLOAD_DIR`，未配置时为 `~/Downloads`）；浏览器构建仍走普通的 `<a download>` 路径。
+- HTTP/HTTPS 外链通过 Wails 的 `Browser.OpenURL` 交给默认浏览器；其他协议一律拒绝，也不会创建额外的 WebView 窗口。
+- Wayland 与 X11 均受支持；`ProgramName` 与 `StartupWMClass=deepseek-chat-demo` 保持任务栏与 Alt-Tab 分组。
 - 应用必须针对本机安装的 WebKitGTK 构建；WebKitGTK 大版本升级后，请先重跑桌面测试再依赖该构建。
 
 ## 功能
@@ -112,13 +124,16 @@ API Key 和设置保存在浏览器 localStorage，会话及附件原件保存�
 
 ## 开发
 
-| 命令          | 用途                |
-| ------------- | ------------------- |
-| `pnpm dev`    | 启动开发服务器      |
-| `pnpm build`  | 构建到 `dist/`      |
-| `pnpm type`   | TypeScript 类型检查 |
-| `pnpm lint`   | oxlint 检查         |
-| `pnpm format` | oxfmt 格式化        |
+| 命令           | 说明                                      |
+| -------------- | ----------------------------------------- |
+| `pnpm dev`     | 启动开发服务器                            |
+| `pnpm dev:gui` | 以桌面壳运行，连接 8090 端口的 `pnpm dev` |
+| `pnpm build`   | 构建到 `dist/`                            |
+| `pnpm type`    | TypeScript 类型检查                       |
+| `pnpm lint`    | 使用 oxlint 检查                          |
+| `pnpm format`  | 使用 oxfmt 格式化                         |
+
+`pnpm dev:gui` 需要先在另一个终端运行 `pnpm dev`；Wails 资源服务器会代理到它，页面仍保持在 `wails://localhost` 源。`wails3 task dev` 会同时启动两者。
 
 [rspack.config.ts](rspack.config.ts) 默认连接 `https://api.deepseek.com`。`createConfig({ apiOrigin, devServer })` 支持自定义 API 地址和开发服务器代理。
 

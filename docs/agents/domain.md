@@ -21,8 +21,7 @@
     /
     ├── GLOSSARY.md
     ├── docs/adr/
-    │   ├── 0001-tauri-pacman.md
-    │   └── 0002-fixed-origin-data-directory.md
+    │   └── 0003-wails-v3.md
     └── src/
 
 多上下文仓库（根目录出现 `GLOSSARY-MAP.md` 时）：

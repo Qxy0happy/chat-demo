@@ -1,8 +1,6 @@
 node_modules/
 dist/
 dist-test/
-src-tauri/target/
-src-tauri/gen/schemas/
 build/
 .pnpm-store/
 .cache/
@@ -12,3 +10,9 @@ build/
 .env.*
 !.env.example
 tmp/
+test-results/
+playwright-report/
+packaging/src/
+packaging/pkg/
+packaging/*.pkg.tar.zst
+bin/

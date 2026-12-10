@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name={{name}}
+Name=DeepSeek Chat Demo
 Comment=Desktop chat client for the DeepSeek API
-Exec={{exec}}
-Icon={{icon}}
+Exec=deepseek-chat-demo
+Icon=deepseek-chat-demo
 Terminal=false
 Categories=Network;Chat;
 StartupWMClass=deepseek-chat-demo

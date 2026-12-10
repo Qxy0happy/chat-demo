@@ -7,11 +7,10 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const tauriDir = join(repoRoot, 'src-tauri')
-const bundleDir = join(tauriDir, 'target/release/bundle/pacman')
+const packagingDir = join(repoRoot, 'packaging')
 const packageVersion = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).version
 const artifactName = `deepseek-chat-demo-${packageVersion}-1-x86_64.pkg.tar.zst`
-const expectedDepends = ['gtk3', 'webkit2gtk-4.1', 'librsvg', 'xdg-utils']
+const expectedDepends = ['gtk4', 'webkitgtk-6.0', 'librsvg', 'xdg-utils']
 
 const tempDirs = []
 
@@ -36,19 +35,14 @@ process.on('exit', (code) => {
 function buildPackage() {
   const pkgdest = makeTempDir('deepseek-pkg-dest-')
 
-  execFileSync('pnpm', ['tauri', 'build', '--bundles', 'pacman'], {
+  execFileSync('pnpm', ['run', 'build:gui'], {
     cwd: repoRoot,
     env: process.env,
     stdio: 'inherit',
   })
 
-  assert.ok(
-    existsSync(join(bundleDir, 'PKGBUILD')),
-    `expected tauri to generate ${join(bundleDir, 'PKGBUILD')}`
-  )
-
-  const makepkg = spawnSync('makepkg', ['-f', '--noconfirm'], {
-    cwd: bundleDir,
+  const makepkg = spawnSync('makepkg', ['-f', '-C', '--noconfirm'], {
+    cwd: packagingDir,
     env: { ...process.env, PKGDEST: pkgdest },
     encoding: 'utf8',
   })
@@ -57,6 +51,9 @@ function buildPackage() {
     0,
     `makepkg failed\nstdout:\n${makepkg.stdout}\nstderr:\n${makepkg.stderr}`
   )
+
+  rmSync(join(packagingDir, 'src'), { recursive: true, force: true })
+  rmSync(join(packagingDir, 'pkg'), { recursive: true, force: true })
 
   return join(pkgdest, artifactName)
 }
@@ -141,7 +138,7 @@ test('package installs the binary, desktop entry, icons and license', () => {
 test('package ships no build leftovers, dependencies or source maps', () => {
   for (const entry of entries) {
     assert.ok(!entry.split('/').includes('node_modules'), `node_modules in package: ${entry}`)
-    assert.ok(!entry.startsWith('src-tauri/target'), `rust build output in package: ${entry}`)
+    assert.ok(!entry.includes('target'), `build output in package: ${entry}`)
     assert.ok(!entry.endsWith('.map'), `source map in package: ${entry}`)
   }
 })

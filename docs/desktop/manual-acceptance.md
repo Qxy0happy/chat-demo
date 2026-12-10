@@ -1,5 +1,8 @@
 # 桌面版发布验收记录
 
+> 本记录针对已移除的 Tauri 2 桌面壳，保留作为历史证据。Wails v3 壳的验收清单见
+> `docs/desktop/wails-acceptance.md`。
+
 记录日期：2026-12-08
 代码状态：书签 `spec/linux-desktop-app` 之上的修复提交 `fix: address desktop review findings`
 运行环境：Arch Linux（内核 7.3.8），WebKitGTK 2.54.4，GTK 3.24.52，Rust 1.100.1，Node 26.14.0，pnpm 12.26.0

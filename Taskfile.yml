@@ -1,0 +1,59 @@
+version: "3"
+
+vars:
+  APP_NAME: deepseek-chat-demo
+  BIN_DIR: desktop/bin
+
+tasks:
+  build:
+    desc: Build the production desktop binary
+    env:
+      EXTRA_TAGS: '{{.EXTRA_TAGS | default ""}}'
+    cmds:
+      - pnpm run build:gui
+
+  build:server:
+    desc: Build the Wails server binary with the mock frontend
+    cmds:
+      - pnpm run build:gui:server
+
+  dev:
+    desc: Run the rspack dev server and the Wails shell together
+    cmds:
+      - node scripts/dev-desktop.mjs
+
+  package:
+    desc: Build and create the pacman package in bin/
+    deps: [build]
+    cmds:
+      - mkdir -p "{{.ROOT_DIR}}/bin"
+      - cd packaging && PKGDEST="{{.ROOT_DIR}}/bin" makepkg -f
+      - rm -rf packaging/src packaging/pkg
+
+  run:
+    desc: Run the built desktop binary
+    cmds:
+      - ./{{.BIN_DIR}}/{{.APP_NAME}}
+
+  test:
+    desc: Run Go, chat-server and native smoke tests
+    cmds:
+      - pnpm run test:desktop
+      - pnpm run test:chat
+      - pnpm run test:gui
+
+  test:package:
+    desc: Run the package contract test
+    cmds:
+      - pnpm run test:package
+
+  format:
+    desc: Format frontend, docs and Go sources
+    cmds:
+      - pnpm run format
+      - gofumpt -w desktop
+
+  clean:
+    desc: Remove generated frontend, desktop and package output
+    cmds:
+      - rm -rf dist dist-test desktop/web desktop/bin bin test-results playwright-report

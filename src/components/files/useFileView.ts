@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { getFileViewType, isImage } from '../../services/attachments.js'
 import { isDesktopShell, saveDownload } from '../../services/downloads.js'
+import { openPreview } from '../../services/shell.js'
 import { loadFile } from '../../services/chat/db.js'
 import { showToast } from '../base/toastState.js'
 
@@ -48,6 +49,7 @@ export const useFileView = (source: File | string, name: string) => {
   const openInTab = type === 'application/pdf' || (image && type !== 'image/svg+xml')
   // 桌面壳无法把 blob:/data: 交给 WebKitGTK 原生下载，改为调用保存命令。
   const downloadInShell = !openInTab && isDesktopShell()
+  const previewInShell = openInTab && isDesktopShell()
   const onDownload = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
     if (!url) {
@@ -62,8 +64,16 @@ export const useFileView = (source: File | string, name: string) => {
       }
     })()
   }
-  const action = openInTab
-    ? { target: '_blank', rel: 'noreferrer' }
-    : { download: name, ...(downloadInShell ? { onClick: onDownload } : {}) }
+  const onPreview = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault()
+    if (url) {
+      openPreview(url)
+    }
+  }
+  const action = previewInShell
+    ? { onClick: onPreview }
+    : openInTab
+      ? { target: '_blank', rel: 'noreferrer' }
+      : { download: name, ...(downloadInShell ? { onClick: onDownload } : {}) }
   return { url, image, link: url ? { href: url, ...action } : undefined }
 }

@@ -1,0 +1,21 @@
+pkgname=deepseek-chat-demo
+pkgver=0.1.4
+pkgrel=1
+pkgdesc='Desktop chat client for the DeepSeek API'
+arch=('x86_64')
+url='https://github.com/deepseek-ai/chat-demo'
+license=('MIT')
+depends=('gtk4' 'webkitgtk-6.0' 'librsvg' 'xdg-utils')
+source=()
+sha256sums=()
+
+package() {
+  install -Dm755 "$startdir/../desktop/bin/deepseek-chat-demo" "$pkgdir/usr/bin/deepseek-chat-demo"
+  install -Dm644 "$startdir/deepseek-chat-demo.desktop" "$pkgdir/usr/share/applications/deepseek-chat-demo.desktop"
+  install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+  for size in 32 128 256 512; do
+    install -Dm644 "$startdir/../desktop/icons/${size}x${size}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/deepseek-chat-demo.png"
+  done
+}

@@ -7,17 +7,18 @@
   "type": "module",
   "scripts": {
     "dev": "rspack serve -c rspack.config.ts",
+    "dev:gui": "cd desktop && FRONTEND_DEVSERVER_URL=http://localhost:8090 go run .",
     "build": "rm -rf dist && NODE_ENV=production rspack build -c rspack.config.ts",
-    "build:gui": "tauri build --debug --no-bundle",
+    "build:gui": "pnpm build && node scripts/prepare-desktop-assets.mjs dist && cd desktop && go build -tags \"production${EXTRA_TAGS:+,$EXTRA_TAGS}\" -o bin/deepseek-chat-demo",
     "build:mock": "rm -rf dist-test && NODE_ENV=production rspack build -c rspack.test.config.ts",
-    "build:gui:mock": "pnpm build:mock && CARGO_TARGET_DIR=$PWD/src-tauri/target/mock tauri build --debug --no-bundle --config '{\"build\":{\"frontendDist\":\"../dist-test\",\"beforeBuildCommand\":\"\"}}'",
+    "build:gui:server": "pnpm build:mock && node scripts/prepare-desktop-assets.mjs dist-test && cd desktop && go build -tags production,server -o bin/deepseek-chat-demo-server",
     "type": "tsc -p tsconfig.json",
     "lint": "oxlint src rspack.config.ts rspack.test.config.ts",
     "test:package": "node --test tests/desktop/package.test.mjs",
-    "test:gui": "node tests/desktop/run.mjs",
-    "test:chat": "node --test tests/desktop/chat.test.mjs",
-    "format": "oxfmt --write .",
-    "tauri": "tauri"
+    "test:gui": "node --test tests/desktop/smoke.test.mjs",
+    "test:chat": "pnpm build:gui:server && playwright test",
+    "test:desktop": "cd desktop && go test ./...",
+    "format": "oxfmt --write ."
   },
   "dependencies": {
     "@types/katex": "^0.16.5",
@@ -42,11 +43,11 @@
     "zustand": "4.4.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@rspack/cli": "2.0.2",
     "@rspack/core": "2.0.2",
     "@rspack/dev-server": "2.0.1",
     "@swc/helpers": "0.5.23",
-    "@tauri-apps/cli": "2.13.0",
     "@types/node": "~20.9.2",
     "oxfmt": "0.48.0",
     "oxlint": "1.63.0",
